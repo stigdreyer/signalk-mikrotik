@@ -194,8 +194,15 @@ Every minute the plugin reads the names in the router's DNS cache and keeps, for
   name the device looked up, following CNAMEs, so CDN traffic counts for the
   service using it. **Start counting from now** starts a second count, e.g. right
   after switching to metered, to see what still uses data. The 14-day history stays.
+- **Forget** what was looked up: one row from its details, or everything with
+  **Forget everything looked up**. Switches stay as they are. The router's DNS
+  cache is emptied too, so the names don't come straight back.
 - **Search** over what was seen and the whole v2fly catalog, so you can allow a
-  service before anyone used it, or add a domain by typing it.
+  service before anyone used it, or add a domain or IPv4 address (or range, /8 or
+  narrower) by typing it. An address opens on every port. Use it for apps that send
+  to a fixed server, like AIS forwarding to VesselFinder.
+- **Switching something off** also removes the IPs the router learned for it and,
+  while metered, drops its open connections, so it stops at once.
 - **Filter & sort** (a column beside the list; one fold-out line on a phone):
   sort by most data, name, recently seen or most days seen, and filter by
   **Blocked lately** (what devices tried while metered and didn't get), ads and
@@ -343,6 +350,7 @@ server's subnet, which affects WebFig over HTTPS from other subnets.
 | A warning about DNS upstream, `address-list-extra-time`, DHCP DNS or Traffic Flow | The warning names the RouterOS command that fixes it; the Setup script sets all but the upstream and DHCP. |
 | "signalk-internet isn't reporting the connection" | Install or enable Internet Connectivity Monitor: without it the router never switches. |
 | An app stops working while metered | Find it under **Blocked lately** on the Allowlist, switch it on and save. |
+| WhatsApp chats work but calls don't connect | Calls go to Meta's relay servers by IP, with no DNS lookup the allowlist could follow. Type Meta's ranges into the Allowlist search and allow them, e.g. `157.240.0.0/16` and `31.13.64.0/18`. Meta's current ranges are listed under AS32934 (bgp.he.net/AS32934). |
 | Locked out of the internet and Signal K is down | On the router: `/ip firewall filter disable [find comment=signalk-mikrotik]` |
 
 ## Uninstalling
@@ -361,8 +369,9 @@ purpose: a crash at sea must not open the gate. So remove it in this order:
    /ip firewall address-list remove [find comment=signalk-mikrotik and dynamic=no]
    ```
 3. Uninstall **MikroTik Data Meter** in the Signal K Appstore.
-4. Optionally undo the Setup script: remove the router user and group `signalk`,
-   the Traffic Flow target pointing at the server, and the `signalk-rest` certificate.
+4. Optionally undo the Setup script. **Remove from the router** at the bottom of the Setup page has a
+   script that removes the plugin's entries, the router user and group and the Traffic Flow target
+   (also in [docs/router-setup.md](docs/router-setup.md#undo)).
 
 ## Known limitations
 

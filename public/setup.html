@@ -42,6 +42,8 @@
   .running { margin-top: 14px; padding: 12px 14px; border: 1.5px solid var(--text); border-radius: 8px; max-width: 56ch; }
   .running strong { display: block; margin-bottom: 2px; }
   .running a { color: var(--text); text-underline-offset: 3px; }
+  .remove { margin-top: 28px; }
+  .remove .step-body { margin-left: 0; }
   @media (max-width: 600px) { .step-body { margin-left: 0; } }
 </style>
 </head>
@@ -107,6 +109,21 @@
       </div>
     </li>
   </ol>
+
+  <section class="remove">
+    <details id="removebox">
+      <summary>Remove from the router</summary>
+      <div class="step-body">
+        <p>Turn the plugin off in Signal K first. Then paste this script into the router's terminal. It removes the plugin's firewall and DNS entries and what the step 2 script added: the router user, its group and the Traffic Flow target. The internet works as before.</p>
+        <p class="muted small">The last lines start with <code>#</code>, so they don't run. Remove the <code>#</code> only if nothing else on the router uses Traffic Flow, the secure web service or its certificate. The DNS options and the server's static DHCP lease stay as they are.</p>
+        <textarea class="script" id="removescript" readonly aria-label="RouterOS removal script"></textarea>
+        <div class="actions">
+          <button class="secondary" id="copyremove">Copy removal script</button>
+          <span class="muted small" id="copiedremove" role="status"></span>
+        </div>
+      </div>
+    </details>
+  </section>
 </main>
 <script>
 const API = "/plugins/signalk-mikrotik";
@@ -174,6 +191,22 @@ function renderScript() {
     ] : []),
   ];
   $("script").value = lines.join("\n");
+  $("removescript").value = [
+    `# MikroTik Data Meter: remove it from the router (Signal K server at ${ip}). Turn the plugin off in Signal K first.`,
+    `/ip firewall filter remove [find comment=signalk-mikrotik]`,
+    `/ip firewall nat remove [find comment=signalk-mikrotik]`,
+    `:do { /ipv6 firewall filter remove [find comment=signalk-mikrotik] } on-error={}`,
+    `/ip dns static remove [find comment=signalk-mikrotik]`,
+    `/ip firewall address-list remove [find comment=signalk-mikrotik and dynamic=no]`,
+    `:do { /ip firewall address-list remove [find list=skm-metered] } on-error={}`,
+    `/ip traffic-flow target remove [find dst-address=${ip}${port > 0 ? ` port=${port}` : ""}]`,
+    `/user remove [find name="${user}"]`,
+    `/user group remove [find name="${user}"]`,
+    `# Only if nothing else on the router uses them:`,
+    `# /ip traffic-flow set enabled=no`,
+    `# /ip service set www-ssl disabled=yes certificate=none`,
+    `# /certificate remove [find name=signalk-rest]`,
+  ].join("\n");
 }
 
 function renderInternet() {
@@ -234,15 +267,17 @@ $("newpw").onclick = () => {
   $("copied").textContent = "New password made and put into step 3. Run the script, then test and save.";
   $("pwhint").textContent = "New password from the step 2 script. Run the script, then save, so the plugin stays connected.";
 };
-$("copy").onclick = async () => {
+async function copyScript(id, note) {
   try {
-    await navigator.clipboard.writeText($("script").value);
-    $("copied").textContent = "Copied. Paste it into the router's terminal.";
+    await navigator.clipboard.writeText($(id).value);
+    $(note).textContent = "Copied. Paste it into the router's terminal.";
   } catch {
-    $("script").select(); // no clipboard (plain http): select it for Cmd/Ctrl+C
-    $("copied").textContent = "Selected: press Cmd+C or Ctrl+C to copy.";
+    $(id).select(); // no clipboard (plain http): select it for Cmd/Ctrl+C
+    $(note).textContent = "Selected: press Cmd+C or Ctrl+C to copy.";
   }
-};
+}
+$("copy").onclick = () => copyScript("script", "copied");
+$("copyremove").onclick = () => copyScript("removescript", "copiedremove");
 
 const connection = () => ({
   url: $("url").value.trim().replace(/\/+$/, ""),

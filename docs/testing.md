@@ -48,6 +48,13 @@ In Freeboard → Internet, set the override to **Metered**.
       the Allowlist. Allow them, save (which flushes the router's DNS cache)
       and retry.
 
+- [ ] Allow a service, use it (e.g. push notifications with Apple), switch it
+      off and save: it stops at once, and `/ip firewall address-list print
+      where list=skm-metered dynamic` no longer shows its IPs.
+- [ ] Allow an IP by typing it (e.g. `195.201.71.220` for VesselFinder AIS): it
+      shows as a static entry on `skm-metered`, and the app gets through.
+- [ ] Allow Meta's ranges (`157.240.0.0/16`, `31.13.64.0/18`): WhatsApp calls connect.
+
 ## 3. Things that must not change the profile
 
 - [ ] Override set to **Offline**: the router stays metered.

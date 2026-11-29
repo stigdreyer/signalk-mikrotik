@@ -309,7 +309,7 @@ async function get(path) {
 /** Fetch only the shown cycle (a day either side, for local-time days that straddle UTC dates). */
 async function load() {
   const span = data
-    ? [keyOf(dateOf(cycle ?? cycleStart(today())) - DAY), keyOf(dateOf(nextStart(cycle ?? cycleStart(today()))) + DAY)]
+    ? [keyOf(dateOf(cycle ?? cycleStart(today())) - DAY), keyOf(dateOf(nextStart(cycle ?? cycleStart(today()))).getTime() + DAY)] // Date + number concatenates text; Safari can't parse that
     : [keyOf(Date.now() - 33 * DAY), keyOf(Date.now() + DAY)]; // first load: no billing day yet, but a cycle is at most 31 days
   try {
     data = await get(`/usage?from=${span[0]}&to=${span[1]}`);
@@ -343,6 +343,10 @@ async function loadPreflight() {
     $("router").replaceChildren(line(`Couldn't check the router: ${err.message}`, "error"));
   }
 }
+
+// A failing tap shouldn't just do nothing: show what went wrong, so it can be reported.
+addEventListener("error", (e) => ($("message").textContent = `Something went wrong: ${e.message}`));
+addEventListener("unhandledrejection", (e) => ($("message").textContent = `Something went wrong: ${e.reason?.message ?? e.reason}`));
 
 load();
 loadPreflight();

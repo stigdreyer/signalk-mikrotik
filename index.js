@@ -73,6 +73,17 @@ const DEFAULTS = Object.fromEntries(Object.entries(schema.properties).map(([k, v
 
 const fixedHosts = (cfg) => [...catalog.base.hosts, ...(cfg.starlink ? [...catalog.starlink.hosts, cfg.starlinkSubnet] : [])];
 const isAddress = (host) => isIP(host.split("/")[0]) !== 0;
+// An IPv4 address or range typed on the Allowlist (servers apps reach by IP). Ranges wider than /8 would open too much.
+const IPV4 = (s) => {
+  const [ip, bits, extra] = s.split("/");
+  return extra === undefined && isIP(ip) === 4 && (bits === undefined || (/^\d+$/.test(bits) && bits >= 8 && bits <= 32));
+};
+
+/** Where the Allowlist page groups a looked-up name: its v2fly service, else its domain. */
+const groupOf = (name) => {
+  const id = catalog.listOf(name);
+  return id ? ["services", id] : ["domains", catalog.domainOf(name)];
+};
 
 /**
  * Everything allowed while metered, as router targets. The fixed lists get
@@ -88,7 +99,7 @@ function targetsFor(cfg, allow) {
     for (const d of full) if (!forward.has(d)) forward.set(d, false);
     for (const d of domains) forward.set(d, true);
   }
-  for (const d of allow.domains) forward.set(d, true);
+  for (const d of allow.domains) if (!isAddress(d)) forward.set(d, true);
   // An entry under a domain that already matches with subdomains adds nothing (mail.google.com under google.com).
   const covered = (name) => {
     const labels = name.split(".");
@@ -96,7 +107,7 @@ function targetsFor(cfg, allow) {
     return false;
   };
   for (const name of [...forward.keys()]) if (covered(name)) forward.delete(name);
-  return { addresses: fixed, forward };
+  return { addresses: [...fixed, ...allow.domains.filter(isAddress)], forward };
 }
 
 /** Whether a looked-up name is allowed while metered. */
@@ -256,9 +267,8 @@ module.exports = (app) => {
     for (const entry of Object.entries(ctx.seen)) {
       const [name] = entry;
       if (fixed.some((h) => catalog.covers(h, name))) continue;
-      const id = catalog.listOf(name);
-      if (id) (byList[id] ??= []).push(entry);
-      else (byDomain[catalog.domainOf(name)] ??= []).push(entry);
+      const [kind, key] = groupOf(name);
+      ((kind === "services" ? byList : byDomain)[key] ??= []).push(entry);
     }
     for (const id of ctx.allow.services) byList[id] ??= [];
     for (const d of ctx.allow.domains) byDomain[d] ??= [];
@@ -424,13 +434,21 @@ module.exports = (app) => {
         const { services, domains } = req.body ?? {};
         const bad = [
           ...(Array.isArray(services) ? services.filter((id) => !catalog.lists[id]) : ["services must be a list"]),
-          ...(Array.isArray(domains) ? domains.filter((d) => !FQDN.test(d)) : ["domains must be a list"]),
+          ...(Array.isArray(domains) ? domains.filter((d) => !FQDN.test(d) && !IPV4(d)) : ["domains must be a list"]),
         ];
         if (bad.length) return res.status(400).json({ error: `invalid: ${bad.join(", ")}` });
         run(async () => {
           ctx.allow = { services: [...new Set(services)], domains: [...new Set(domains)], savedAt: Date.now() };
           writeJson(dataFile("allowlist.json"), ctx.allow);
-          const sync = await router.syncHosts(ctx.client, targetsFor(ctx.cfg, ctx.allow), ctx.profile, ctx.upstream);
+          const targets = targetsFor(ctx.cfg, ctx.allow);
+          const sync = await router.syncHosts(ctx.client, targets, ctx.profile, ctx.upstream);
+          // IPs the router learned for names no longer allowed would keep them open until they time out (a day or more).
+          // shortcut: an IP shared with a still-allowed name goes too; the next lookup of that name puts it back.
+          const stale = (ip) => {
+            const name = ctx.addresses.get(ip)?.name;
+            return Boolean(name) && !allows(targets, name);
+          };
+          sync.dropped = await router.dropLearned(ctx.client, stale, ctx.profile === "metered");
           for (const w of sync.warnings) app.debug(w);
           app.debug(`allowlist sync: ${sync.added} added, ${sync.removed} removed in ${sync.ms} ms`);
           // While metered, names the router has cached skip the new FWD entries: make devices ask again.
@@ -447,6 +465,31 @@ module.exports = (app) => {
           writeJson(dataFile("reset.json"), ctx.reset);
           res.json(allowlistView());
         });
+      });
+      // Forget what was looked up on board: everything ({ all: true }) or whole rows ({ services, domains }).
+      rw.post("/forget", (req, res) => {
+        if (!ctx) return res.status(503).json({ error: "plugin not running" });
+        const { all, services = [], domains = [] } = req.body ?? {};
+        if (all !== true && !(Array.isArray(services) && Array.isArray(domains) && services.length + domains.length)) {
+          return res.status(400).json({ error: "say what to forget: all, or services and domains" });
+        }
+        const rows = new Set([...services.map((id) => `services:${id}`), ...domains.map((d) => `domains:${d}`)]);
+        const forget = (name) => all === true || rows.has(groupOf(name).join(":"));
+        run(async () => {
+          for (const name of Object.keys(ctx.seen)) if (forget(name)) delete ctx.seen[name];
+          for (const [ip, { name }] of ctx.addresses) if (forget(name)) ctx.addresses.delete(ip);
+          if (all === true) {
+            ctx.unmatched = {};
+            ctx.reset.unmatched = [0, 0];
+            ctx.pending = [];
+          }
+          writeJson(dataFile("seen.json"), ctx.seen);
+          writeJson(dataFile("unmatched.json"), ctx.unmatched);
+          writeJson(dataFile("reset.json"), ctx.reset);
+          // Else the next sample reads the names straight back from the router's DNS cache.
+          await ctx.client.command("ip/dns/cache", "flush", {});
+          res.json(allowlistView());
+        }).then(() => res.headersSent || res.status(502).json({ error: "forgetting failed, see plugin status" }));
       });
       r.post("/remove", (req, res) => {
         run(async () => {

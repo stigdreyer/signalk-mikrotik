@@ -69,7 +69,8 @@ async function fakeRouter({ settings = {}, tables = {}, missing = [], rejectAdd 
       }
       if (req.method === "DELETE") {
         if (index === -1) return send(404, { detail: "no such item" });
-        if (rows[index].dynamic === "true") return send(400, { detail: "can not remove dynamic item" });
+        // Entries with a timeout (added by DNS FWD) go; those resolved from a hostname entry don't.
+        if (rows[index].dynamic === "true" && !rows[index].timeout) return send(400, { detail: "can not remove dynamic item" });
         rows.splice(index, 1);
         return send(204);
       }

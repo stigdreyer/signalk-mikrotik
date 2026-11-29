@@ -286,6 +286,60 @@ test("allowing a service skips names its own domains already cover, and reports 
   plugin.stop();
 });
 
+test("IPs and ranges can be allowed by hand, for apps that reach a fixed server", async (t) => {
+  const app = fakeApp();
+  const { fake, plugin } = await start(t, app);
+  const bad = await call(plugin, "post", "/allowlist", { body: { services: [], domains: ["10.0.0.0/4", "1.2.3.4:80", "::1"] } });
+  assert.equal(bad.status, 400);
+  const { body } = await call(plugin, "post", "/allowlist", { body: { services: [], domains: ["195.201.71.220", "157.240.0.0/16"] } });
+  const listed = fake.tables["ip/firewall/address-list"].filter((r) => r.list === "skm-metered").map((r) => r.address);
+  assert.ok(listed.includes("195.201.71.220") && listed.includes("157.240.0.0/16"));
+  assert.ok(!fake.tables["ip/dns/static"].some((r) => /^\d/.test(r.name)), "no DNS entries for addresses");
+  assert.equal(body.domains.find((d) => d.domain === "195.201.71.220").allowed, true);
+  plugin.stop();
+});
+
+test("switching a service off drops the IPs the router learned for it, and their connections while metered", async (t) => {
+  const app = fakeApp();
+  const cache = [
+    { name: "courier.push.apple.com", type: "A", data: "17.57.146.1" },
+    { name: "captive.apple.com", type: "A", data: "17.253.1.1" },
+  ];
+  const learned = (address) => ({ list: "skm-metered", address, dynamic: "true", timeout: "1d00:05:00" });
+  const { fake, plugin } = await start(t, app, defconf({ tables: {
+    "ip/dns/cache/all": cache,
+    "ip/firewall/address-list": [learned("17.57.146.1"), learned("17.253.1.1"), { list: "skm-metered", address: "9.9.9.9", dynamic: "true", timeout: "1d" }],
+  } }));
+  await call(plugin, "post", "/allowlist", { body: { services: ["apple"], domains: [] } });
+  await app.emit("metered"); // flushes every connection: the push connection is made after it
+  fake.tables["ip/firewall/connection"] = [{ ".id": "*C1", "dst-address": "17.57.146.1:5223" }, { ".id": "*C2", "dst-address": "17.253.1.1:80" }];
+  const { body } = await call(plugin, "post", "/allowlist", { body: { services: [], domains: [] } });
+  const listed = fake.tables["ip/firewall/address-list"].map((r) => r.address);
+  assert.ok(!listed.includes("17.57.146.1"), "push servers are blocked again");
+  assert.ok(listed.includes("17.253.1.1"), "always-allowed names keep their IPs");
+  assert.ok(listed.includes("9.9.9.9"), "IPs no lookup explains are left to expire");
+  assert.deepEqual(fake.tables["ip/firewall/connection"].map((c) => c["dst-address"]), ["17.253.1.1:80"]);
+  assert.equal(body.sync.dropped, 1);
+  plugin.stop();
+});
+
+test("forgetting looked-up names, one row or all, also empties the router's DNS cache", async (t) => {
+  const app = fakeApp();
+  const cache = [{ name: "mmg.whatsapp.net", type: "A" }, { name: "news.example.co.uk", type: "A" }, { name: "www.example.org", type: "A" }];
+  const { fake, plugin } = await start(t, app, defconf({ tables: { "ip/dns/cache/all": cache } }));
+  fake.tables["ip/dns/cache/all"] = []; // as a flush would leave it
+  assert.equal((await call(plugin, "post", "/forget", { body: {} })).status, 400);
+  let { body } = await call(plugin, "post", "/forget", { body: { services: ["whatsapp"], domains: ["example.co.uk"] } });
+  assert.ok(!body.services.some((s) => s.id === "whatsapp"));
+  assert.deepEqual(body.domains.map((d) => d.domain), ["example.org"]);
+  assert.equal(fake.flushed, 1);
+  ({ body } = await call(plugin, "post", "/forget", { body: { all: true } }));
+  assert.deepEqual([body.services, body.domains], [[], []]);
+  const saved = JSON.parse(require("node:fs").readFileSync(join(app.dataDir, "seen.json"), "utf8"));
+  assert.deepEqual(saved, {});
+  plugin.stop();
+});
+
 test("not set up: no router calls, a pointer to Setup, and the Setup routes answer", async (t) => {
   const app = fakeApp();
   const plugin = createPlugin(app);
@@ -332,6 +386,6 @@ test("crew reach the pages and the save, admins alone test logins and remove (Si
   assert.deepEqual(level, {
     "GET /setup": "readonly", "POST /setup/test": "admin", "GET /preflight": "readonly", "GET /usage": "readonly",
     "GET /catalog": "readonly", "GET /allowlist": "readonly", "POST /allowlist": "readwrite", "POST /reset": "readwrite",
-    "POST /remove": "admin",
+    "POST /forget": "readwrite", "POST /remove": "admin",
   });
 });

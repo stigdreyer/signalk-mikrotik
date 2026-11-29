@@ -6,6 +6,23 @@ Versions before 1.0.0 were development releases; each links to its commit.
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-11-29
+
+### Added
+- Allow an IPv4 address or range on the Allowlist by typing it, for apps that send to a fixed server (AIS forwarding
+  to VesselFinder, WhatsApp call relays). A pasted URL or host:port works too.
+- Forget what was looked up on board: one row, or everything. The router's DNS cache is emptied as well.
+- A script that removes the plugin's entries and what the Setup script added from the router: on the Setup page under
+  "Remove from the router", filled in for your router, and in docs/router-setup.md.
+
+### Fixed
+- signalk-internet is no longer an npm dependency, only an Appstore requirement: npm put a second copy in
+  ~/.signalk that the server loaded as a plugin of its own.
+- In Safari (iPhone), the Data usage page's billing cycle arrows and the Local/UTC switch did nothing: the page
+  asked for a date Safari can't read ("Invalid Date"). Errors on that page now show instead of failing silently.
+- Switching a service off now stops it at once. The router kept the IPs it had learned for it for a day or more, and
+  open connections (like Apple push) kept running.
+
 ## [1.0.1] - 2026-11-06
 
 ### Fixed
@@ -147,7 +164,8 @@ The first public release, on npm and in the Signal K Appstore.
 - Switches the MikroTik firewall to an allowlist while signalk-internet reports the connection as metered, and
   back when it's online again. Only router entries marked `signalk-mikrotik` are touched.
 
-[Unreleased]: https://github.com/stigdreyer/signalk-mikrotik/compare/v1.0.1...HEAD
+[Unreleased]: https://github.com/stigdreyer/signalk-mikrotik/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/stigdreyer/signalk-mikrotik/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/stigdreyer/signalk-mikrotik/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/stigdreyer/signalk-mikrotik/releases/tag/v1.0.0
 [0.1.0]: https://github.com/stigdreyer/signalk-mikrotik/commit/4abb632
