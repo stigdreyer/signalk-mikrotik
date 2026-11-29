@@ -369,8 +369,9 @@ purpose: a crash at sea must not open the gate. So remove it in this order:
    /ip firewall address-list remove [find comment=signalk-mikrotik and dynamic=no]
    ```
 3. Uninstall **MikroTik Data Meter** in the Signal K Appstore.
-4. Optionally undo the Setup script. [docs/router-setup.md](docs/router-setup.md#undo) has a script
-   that removes the plugin's entries, the router user and group and the Traffic Flow target.
+4. Optionally undo the Setup script. **Remove from the router** at the bottom of the Setup page has a
+   script that removes the plugin's entries, the router user and group and the Traffic Flow target
+   (also in [docs/router-setup.md](docs/router-setup.md#undo)).
 
 ## Known limitations
 

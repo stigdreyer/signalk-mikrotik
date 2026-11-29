@@ -10,7 +10,8 @@ Versions before 1.0.0 were development releases; each links to its commit.
 - Allow an IPv4 address or range on the Allowlist by typing it, for apps that send to a fixed server (AIS forwarding
   to VesselFinder, WhatsApp call relays). A pasted URL or host:port works too.
 - Forget what was looked up on board: one row, or everything. The router's DNS cache is emptied as well.
-- A script in docs/router-setup.md that removes the plugin's entries and what the Setup script added from the router.
+- A script that removes the plugin's entries and what the Setup script added from the router: on the Setup page under
+  "Remove from the router", filled in for your router, and in docs/router-setup.md.
 
 ### Fixed
 - signalk-internet is no longer an npm dependency, only an Appstore requirement: npm put a second copy in

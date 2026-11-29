@@ -195,9 +195,10 @@ leaves the router in its current profile. Then `POST /plugins/signalk-mikrotik/r
 (admin) deletes everything the plugin created. Everything it creates carries the
 comment `signalk-mikrotik`, so you can also remove it by hand.
 
-This script removes the plugin's entries and what the Setup script added. Set
-`user` to the plugin's router user and `server` to the Signal K server's IP
-first. Paste it into the router's terminal:
+This script removes the plugin's entries and what the Setup script added. The
+Setup page has it under **Remove from the router**, with your user and server
+filled in. By hand, set `user` to the plugin's router user and `server` to the
+Signal K server's IP first. Paste it into the router's terminal:
 
 ```routeros
 :local user "signalk"
