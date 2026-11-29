@@ -193,18 +193,37 @@ curl -b <signalk-session-cookie> http://<signalk>/plugins/signalk-mikrotik/prefl
 Set signalk-internet to **Online** first: stopping or uninstalling the plugin
 leaves the router in its current profile. Then `POST /plugins/signalk-mikrotik/remove`
 (admin) deletes everything the plugin created. Everything it creates carries the
-comment `signalk-mikrotik`, so you can also remove it by hand:
+comment `signalk-mikrotik`, so you can also remove it by hand.
+
+This script removes the plugin's entries and what the Setup script added. Set
+`user` to the plugin's router user and `server` to the Signal K server's IP
+first. Paste it into the router's terminal:
 
 ```routeros
+:local user "signalk"
+:local server "192.168.88.10"
 /ip firewall filter remove [find comment=signalk-mikrotik]
 /ip firewall nat remove [find comment=signalk-mikrotik]
-/ipv6 firewall filter remove [find comment=signalk-mikrotik]
+:do { /ipv6 firewall filter remove [find comment=signalk-mikrotik] } on-error={}
 /ip dns static remove [find comment=signalk-mikrotik]
 /ip firewall address-list remove [find comment=signalk-mikrotik and dynamic=no]
+:do { /ip firewall address-list remove [find list=skm-metered] } on-error={}
+/ip traffic-flow target remove [find dst-address=$server]
+/user remove [find name=$user]
+/user group remove [find name=$user]
 ```
 
-Removal leaves the IPs that `FWD` entries added on the `skm-metered` list. No
-rule uses them any more, and they expire on their own.
+The script leaves alone what other things on the router may use. Remove these
+only if nothing else needs them:
+
+```routeros
+/ip traffic-flow set enabled=no
+/ip service set www-ssl disabled=yes certificate=none
+/certificate remove [find name=signalk-rest]
+```
+
+The DNS options (`allow-remote-requests`, `address-list-extra-time`) and the
+Signal K server's static DHCP lease also stay as they are.
 
 If you keep rules above the plugin's (for example an exemption for one
 device), a normal restart keeps them there. After a full removal the plugin

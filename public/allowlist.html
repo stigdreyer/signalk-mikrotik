@@ -97,7 +97,7 @@
   <section class="share" id="share" aria-labelledby="sharetitle">
     <div class="share-head">
       <h2 id="sharetitle">…</h2>
-      <div class="share-tools"><span class="seg" id="period" role="group" aria-label="Data shown" hidden></span><button id="reset" class="linkbtn">Start counting from now</button><span id="resetnote" role="status"></span></div>
+      <div class="share-tools"><span class="seg" id="period" role="group" aria-label="Data shown" hidden></span><button id="reset" class="linkbtn">Start counting from now</button><button id="forgetall" class="linkbtn">Forget everything looked up</button><span id="resetnote" role="status"></span></div>
     </div>
     <div class="sharewrap">
       <div class="sharebar" id="sharebar" role="group" aria-label="Data per service; arrow keys move between services"></div>
@@ -117,7 +117,7 @@
     </aside>
     <div>
       <div class="toolbar">
-        <input type="search" id="search" placeholder="Search services or domains" aria-label="Search seen services and the v2fly catalog" autocomplete="off">
+        <input type="search" id="search" placeholder="Search, or type a domain or IP to allow" aria-label="Search seen services and the v2fly catalog" autocomplete="off">
       </div>
       <div id="lists"></div>
     </div>
@@ -205,6 +205,15 @@ const total = (it) => vols(it)[0] + vols(it)[1];
 const at = (ms) => new Date(ms).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" });
 const dated = (ms) => new Date(ms).toLocaleString([], { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 const FQDN = /^(?=.{1,253}$)([a-z0-9-]{1,63}\.)+[a-z]{2,63}$/;
+const IPV4 = /^((25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(25[0-5]|2[0-4]\d|1?\d?\d)(\/([89]|[12]\d|3[0-2]))?$/;
+const isIp = (s) => IPV4.test(s);
+/** What typing in the search would allow: a domain or IPv4 address, from a pasted URL or host:port too. */
+function typedEntry(q) {
+  const host = q.replace(/^[a-z]+:\/\//, "").replace(/[/?#].*$/, "").replace(/:\d+$/, "");
+  const cidr = q.match(/^[\d.]+\/\d+$/)?.[0]; // a range keeps its /bits
+  const entry = cidr ?? host;
+  return FQDN.test(entry) || IPV4.test(entry) ? entry : null;
+}
 const periodText = () => (since() ? `since ${at(view.reset.at)}` : `in the last ${view.keepDays} days`);
 
 function el(tag, props = {}, ...children) {
@@ -364,7 +373,8 @@ function row(it, sum) {
     it.kind === "services" && el("div", { textContent: `Allowing it opens ${plural(it.size, "v2fly domain")} and their subdomains.` }),
     it.includes?.length && el("div", { textContent: `Includes: ${it.includes.map(prettyId).join(", ")}` }),
     it.parents?.length && el("div", { textContent: `Part of: ${it.parents.map(prettyId).join(", ")}` }),
-    it.kind === "domains" && el("div", { textContent: "Not in v2fly. Allowing it opens this domain and its subdomains." }));
+    it.kind === "domains" && el("div", { textContent: isIp(it.key) ? "Allowing it opens this address on every port." : "Not in v2fly. Allowing it opens this domain and its subdomains." }),
+    it.seen && forgetButton(`Forget what was looked up here`, { [it.kind]: [it.key] }));
   return el("div", { className: flashed.has(id) ? "item flash" : "item", id: `row:${id}` }, el("div", { className: "line" }, name, gb, sw), details);
 }
 
@@ -446,10 +456,14 @@ function draw() {
       : "Nothing seen yet. Devices show up here once they look names up through the router." }));
   }
   // A domain nobody has looked up yet, e.g. a GRIB server before leaving port: allow it by typing it.
-  if (FQDN.test(filter.q) && !all.some((it) => it.kind === "domains" && it.key === filter.q)) {
-    const add = el("button", { className: "linkbtn", id: "adddomain", textContent: `Allow ${filter.q} while metered` });
-    add.onclick = () => { picked.domains.add(filter.q); render(); };
-    parts.unshift(el("p", { className: "add" }, add, el("span", { className: "muted", textContent: " Not seen on board yet. Opens this domain and its subdomains." })));
+  // An IP too, for apps that send to a fixed server (AIS to VesselFinder, WhatsApp call relays).
+  const entry = typedEntry(filter.q);
+  if (entry && !all.some((it) => it.kind === "domains" && it.key === entry)) {
+    const add = el("button", { className: "linkbtn", id: "adddomain", textContent: `Allow ${entry} while metered` });
+    add.onclick = () => { picked.domains.add(entry); $("search").value = entry; filter.q = entry; render(); };
+    parts.unshift(el("p", { className: "add" }, add, el("span", { className: "muted", textContent: isIp(entry)
+      ? " Opens this address on every port."
+      : " Opens this domain and its subdomains." })));
   }
   const unmatched = total({ seen: { bytes: view.unmatched, since: view.reset.unmatched } });
   if (view.flows && unmatched > 0 && !filter.q) parts.push(el("p", { className: "muted listnote", textContent: `Plus ${bytes(unmatched)} ${periodText()} to addresses no DNS lookup explains (hard-coded IPs, DNS over HTTPS).` }));
@@ -506,6 +520,24 @@ function show(v) {
   $("credit").textContent = `Services and categories: v2fly/domain-list-community (${(v.v2fly ?? "").slice(0, 7)}), MIT licence.`;
   render();
 }
+
+/** Deletes the plugin's record of names looked up, e.g. sites the crew would rather not keep. Switches stay. */
+function forgetButton(label, what) {
+  const b = el("button", { className: "linkbtn", textContent: label });
+  b.onclick = async () => {
+    if (!confirm(what.all ? "Forget every name looked up on board, with its data volume? Allowed services stay allowed." : "Forget the names looked up here, with their data volume?")) return;
+    try {
+      view = await api("/forget", { method: "POST", body: JSON.stringify(what) }); // keeps unsaved switches, like reset
+      render();
+      $("resetnote").textContent = "Forgotten. The router's DNS cache was emptied too, so they don't come back.";
+    } catch (err) {
+      $("resetnote").textContent = `Couldn't forget: ${err.message}`;
+    }
+    setTimeout(() => ($("resetnote").textContent = ""), 8000);
+  };
+  return b;
+}
+$("forgetall").replaceWith(Object.assign(forgetButton("Forget everything looked up", { all: true }), { id: "forgetall" }));
 
 $("reset").onclick = async () => {
   try {
@@ -569,12 +601,12 @@ $("save").onclick = async () => {
   $("status").textContent = `Saving to the router…${secs >= 5 ? ` about ${secs}\u00a0s` : ""}`;
   // Switches flipped now would be overwritten by the saved state: hold the page still until the router answers.
   for (const id of ["lists", "share"]) { $(id).inert = true; $(id).setAttribute("aria-busy", "true"); }
-  $("reset").disabled = true;
+  $("reset").disabled = $("forgetall").disabled = true;
   render();
   const done = () => {
     delete $("save").dataset.busy;
     for (const id of ["lists", "share"]) { $(id).inert = false; $(id).removeAttribute("aria-busy"); }
-    $("reset").disabled = false;
+    $("reset").disabled = $("forgetall").disabled = false;
   };
   try {
     const result = await api("/allowlist", { method: "POST", body: JSON.stringify(body) });

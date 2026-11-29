@@ -6,6 +6,18 @@ Versions before 1.0.0 were development releases; each links to its commit.
 
 ## [Unreleased]
 
+### Added
+- Allow an IPv4 address or range on the Allowlist by typing it, for apps that send to a fixed server (AIS forwarding
+  to VesselFinder, WhatsApp call relays). A pasted URL or host:port works too.
+- Forget what was looked up on board: one row, or everything. The router's DNS cache is emptied as well.
+- A script in docs/router-setup.md that removes the plugin's entries and what the Setup script added from the router.
+
+### Fixed
+- In Safari (iPhone), the Data usage page's billing cycle arrows and the Local/UTC switch did nothing: the page
+  asked for a date Safari can't read ("Invalid Date"). Errors on that page now show instead of failing silently.
+- Switching a service off now stops it at once. The router kept the IPs it had learned for it for a day or more, and
+  open connections (like Apple push) kept running.
+
 ## [1.0.1] - 2026-11-06
 
 ### Fixed
