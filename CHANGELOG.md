@@ -6,6 +6,8 @@ Versions before 1.0.0 were development releases; each links to its commit.
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-11-29
+
 ### Added
 - Allow an IPv4 address or range on the Allowlist by typing it, for apps that send to a fixed server (AIS forwarding
   to VesselFinder, WhatsApp call relays). A pasted URL or host:port works too.
@@ -162,7 +164,8 @@ The first public release, on npm and in the Signal K Appstore.
 - Switches the MikroTik firewall to an allowlist while signalk-internet reports the connection as metered, and
   back when it's online again. Only router entries marked `signalk-mikrotik` are touched.
 
-[Unreleased]: https://github.com/stigdreyer/signalk-mikrotik/compare/v1.0.1...HEAD
+[Unreleased]: https://github.com/stigdreyer/signalk-mikrotik/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/stigdreyer/signalk-mikrotik/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/stigdreyer/signalk-mikrotik/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/stigdreyer/signalk-mikrotik/releases/tag/v1.0.0
 [0.1.0]: https://github.com/stigdreyer/signalk-mikrotik/commit/4abb632
