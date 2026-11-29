@@ -13,6 +13,8 @@ Versions before 1.0.0 were development releases; each links to its commit.
 - A script in docs/router-setup.md that removes the plugin's entries and what the Setup script added from the router.
 
 ### Fixed
+- signalk-internet is no longer an npm dependency, only an Appstore requirement: npm put a second copy in
+  ~/.signalk that the server loaded as a plugin of its own.
 - In Safari (iPhone), the Data usage page's billing cycle arrows and the Local/UTC switch did nothing: the page
   asked for a date Safari can't read ("Invalid Date"). Errors on that page now show instead of failing silently.
 - Switching a service off now stops it at once. The router kept the IPs it had learned for it for a day or more, and

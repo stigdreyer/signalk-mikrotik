@@ -57,8 +57,5 @@
       "./docs/screenshots/setup.png"
     ]
   },
-  "dependencies": {
-    "@meri-imperiumi/signalk-internet": "^0.8.0"
-  },
   "signalk-plugin-enabled-by-default": true
 }
