@@ -39,6 +39,6 @@ jobs:
             npm stage publish --access public --provenance
             echo "Staged. Approve it on npmjs.com (signalk-mikrotik → Staged) to publish it." >> "$GITHUB_STEP_SUMMARY"
           fi
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@v3
         with:
           generate_release_notes: true
